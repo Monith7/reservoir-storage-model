@@ -1,0 +1,28 @@
+let
+    Keep = {"DR.KLRS PULICHINTALA","JURALA","KADDAM","LOWER MANAIR DAM","NAGARJUNA SAGAR",
+            "NIZAM SAGAR","SINGUR","SRI PADA YELLAMPALLY PROJECT","SRI RAM SAGAR","SRISAILAM"},
+    Months = List.Generate(
+        () => #date(2021,1,1),
+        each _ <= Date.From(DateTime.LocalNow()),
+        each Date.AddMonths(_,1)),
+    Stamp  = List.Transform(Months, each Date.ToText(_,"yyyy-MM")),
+    Base1  = "https://data.telangana.gov.in/sites/default/files/reservoir_details_",
+    Base2  = "https://data.telangana.gov.in/sites/default/files/uploaded_resources/reservoir_details_",
+    Fetch  = (s as text) as nullable table =>
+        let A = try Csv.Document(Web.Contents(Base2 & s & ".csv"),[Delimiter=",",Encoding=65001]),
+            B = if A[HasError] then try Csv.Document(Web.Contents(Base1 & s & ".csv"),[Delimiter=",",Encoding=65001]) else A
+        in  if B[HasError] then null else Table.PromoteHeaders(B[Value]),
+    Loaded = List.RemoveNulls(List.Transform(Stamp, each Fetch(_))),
+    All    = Table.Combine(Loaded),
+    Typed  = Table.TransformColumnTypes(All,{
+                {"date", type date},{"reservior_name", type text},{"basin_name", type text},
+                {"frl", type number},{"capacity", type number},{"level_in_feet_present", type number},
+                {"gross_storage", type number},{"inflow", type number},{"outflow", type number}}),
+    Trim   = Table.TransformColumns(Typed,{{"reservior_name", Text.Trim}}),
+    Ten    = Table.SelectRows(Trim, each List.Contains(Keep,[reservior_name])),
+    Ren    = Table.RenameColumns(Ten,{{"reservior_name","reservoir"},{"basin_name","basin"},
+                {"frl","frl_ft"},{"capacity","capacity_tmc"},{"level_in_feet_present","level_ft"},
+                {"gross_storage","storage_tmc"},{"inflow","inflow_cusecs"},{"outflow","outflow_cusecs"}}),
+    Sorted = Table.Sort(Ren,{{"reservoir",Order.Ascending},{"date",Order.Ascending}})
+in
+    Sorted
